@@ -1,0 +1,435 @@
+--- niri-26.04/Cargo.lock
++++ niri-26.04/Cargo.lock
+@@ -1969,9 +1969,9 @@
+ 
+ [[package]]
+ name = "libdisplay-info"
+-version = "0.3.0"
++version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "59fd96dbb2381ff31f314f07accbdf8550febdcc5cd8761ecaf7c1763361c359"
++checksum = "8a76d03f60b0fb9f6eb573e320ae6e98344801f05dd03afbd26de3f4595d3ea9"
+ dependencies = [
+  "bitflags 2.11.1",
+  "libc",
+@@ -1982,9 +1982,9 @@
+ 
+ [[package]]
+ name = "libdisplay-info-derive"
+-version = "0.1.1"
++version = "0.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8dc2c710cf5819e91220a446d9e64acc6814386cc22c509c3f0df83c0b874a98"
++checksum = "9fb3870e6a8f3f1b82ed9d35bade1d88f0baf3d7719bfcac32ddeefb035d1638"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -1993,9 +1993,9 @@
+ 
+ [[package]]
+ name = "libdisplay-info-sys"
+-version = "0.3.0"
++version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "26590d55b8819f9c6b0d95d9d12dc9edbfd1f2413e88814a33b631ac049bb51f"
++checksum = "fb91b9cdfe1b82f84c79c2206f20bfed429c6074fe25801a957fae5af30ae63f"
+ dependencies = [
+  "semver",
+  "system-deps",
+@@ -3498,7 +3498,6 @@
+ [[package]]
+ name = "smithay"
+ version = "0.7.0"
+-source = "git+https://github.com/Smithay/smithay.git?rev=ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef#ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ dependencies = [
+  "aliasable",
+  "appendlist",
+@@ -3573,7 +3572,6 @@
+ [[package]]
+ name = "smithay-drm-extras"
+ version = "0.1.0"
+-source = "git+https://github.com/Smithay/smithay.git?rev=ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef#ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ dependencies = [
+  "drm",
+  "libdisplay-info",
+--- niri-26.04/Cargo.toml
++++ niri-26.04/Cargo.toml
+@@ -26,15 +26,13 @@
+ tracy-client = { version = "0.18.4", default-features = false }
+ 
+ [workspace.dependencies.smithay]
++path = "../smithay"
+ # version = "0.4.1"
+-git = "https://github.com/Smithay/smithay.git"
+-rev = "ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ default-features = false
+ 
+ [workspace.dependencies.smithay-drm-extras]
++path = "../smithay/smithay-drm-extras"
+ # version = "0.1.0"
+-git = "https://github.com/Smithay/smithay.git"
+-rev = "ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ # path = "../smithay/smithay-drm-extras"
+ 
+ [package]
+@@ -76,7 +74,7 @@
+ input = { version = "0.10.0", features = ["libinput_1_21"] }
+ keyframe = { version = "1.1.1", default-features = false }
+ libc = "0.2.185"
+-libdisplay-info = "0.3.0"
++libdisplay-info = "0.4.0"
+ log = { version = "0.4.29", features = ["max_level_trace", "release_max_level_debug"] }
+ niri-config = { version = "26.4.0", path = "niri-config" }
+ niri-ipc = { version = "26.4.0", path = "niri-ipc", features = ["clap"] }
+--- niri-26.04/src/backend/mod.rs
++++ niri-26.04/src/backend/mod.rs
+@@ -149,6 +149,15 @@
+         }
+     }
+ 
++    pub fn cleanup_texture_cache(&mut self) {
++        let _span = tracy_client::span!("Backend::cleanup_texture_cache");
++        match self {
++            Backend::Tty(tty) => tty.cleanup_texture_cache(),
++            Backend::Winit(winit) => winit.cleanup_texture_cache(),
++            Backend::Headless(_) => (),
++        }
++    }
++
+     pub fn ipc_outputs(&self) -> Arc<Mutex<IpcOutputMap>> {
+         match self {
+             Backend::Tty(tty) => tty.ipc_outputs(),
+--- niri-26.04/src/backend/tty.rs
++++ niri-26.04/src/backend/tty.rs
+@@ -593,6 +593,7 @@
+         match event {
+             SessionEvent::PauseSession => {
+                 debug!("pausing session");
++                niri.side_wheel = None;
+ 
+                 self.libinput.suspend();
+ 
+@@ -2061,6 +2062,21 @@
+         }
+     }
+ 
++    pub fn cleanup_texture_cache(&mut self) {
++        // Smithay ff5fa7df predates GpuManager::cleanup_texture_cache.
++        use smithay::backend::renderer::{multigpu::ApiDevice, Renderer};
++        match self.gpu_manager.devices_mut() {
++            Ok(devices) => {
++                for device in devices {
++                    if let Err(err) = device.renderer_mut().cleanup_texture_cache() {
++                        warn!("error cleaning up renderer cache: {err:?}");
++                    }
++                }
++            }
++            Err(err) => warn!("error enumerating render devices: {err:?}"),
++        }
++    }
++
+     pub fn get_gamma_size(&self, output: &Output) -> anyhow::Result<u32> {
+         let tty_state = output.user_data().get::<TtyOutputState>().unwrap();
+         let crtc = tty_state.crtc;
+--- niri-26.04/src/backend/winit.rs
++++ niri-26.04/src/backend/winit.rs
+@@ -316,6 +316,12 @@
+         }
+     }
+ 
++    pub fn cleanup_texture_cache(&mut self) {
++        if let Err(err) = self.backend.renderer().cleanup_texture_cache() {
++            warn!("error cleaning up renderer cache: {err:?}");
++        }
++    }
++
+     pub fn ipc_outputs(&self) -> Arc<Mutex<IpcOutputMap>> {
+         self.ipc_outputs.clone()
+     }
+--- niri-26.04/src/input/mod.rs
++++ niri-26.04/src/input/mod.rs
+@@ -62,6 +62,8 @@
+ pub mod resize_grab;
+ pub mod scroll_swipe_gesture;
+ pub mod scroll_tracker;
++pub(crate) mod side_wheel;
++mod win_corner;
+ pub mod spatial_movement_grab;
+ pub mod swipe_tracker;
+ pub mod touch_overview_grab;
+@@ -254,6 +256,9 @@
+     }
+ 
+     fn on_device_removed(&mut self, device: impl Device) {
++        if self.niri.side_wheel.as_ref().is_some_and(|s| s.device == device.id()) {
++            self.niri.side_wheel = None;
++        }
+         if device.has_capability(DeviceCapability::TabletTool) {
+             let tablet_seat = self.niri.seat.tablet_seat();
+ 
+@@ -2385,6 +2390,22 @@
+         }
+     }
+ 
++    fn check_win_lock_corner(&self, old: Point<f64, Logical>, new: Point<f64, Logical>) {
++        let Some(keyboard) = self.niri.seat.get_keyboard() else { return };
++        if modifiers_from_state(keyboard.modifier_state()) != Modifiers::SUPER
++            || self.niri.is_locked() || self.niri.screenshot_ui.is_open()
++            || self.niri.seat.get_pointer().unwrap().is_grabbed()
++        { return; }
++        let Some((output, _)) = self.niri.output_under(new) else { return };
++        let Some(geom) = self.niri.global_space.output_geometry(output) else { return };
++        let local = |p: Point<f64, Logical>| {
++            (p.x - geom.loc.x as f64, (geom.loc.y + geom.size.h - 1) as f64 - p.y.floor())
++        };
++        win_corner::enter(local(old), local(new), true, || {
++            spawn(vec!["/usr/bin/dms", "ipc", "call", "lock", "lock"], None);
++        });
++    }
++
+     fn on_pointer_motion<I: InputBackend>(&mut self, event: I::PointerMotionEvent) {
+         let was_inside_hot_corner = self.niri.pointer_inside_hot_corner;
+         // Any of the early returns here mean that the pointer is not inside the hot corner.
+@@ -2581,6 +2602,7 @@
+ 
+         self.niri.pointer_contents.clone_from(&under);
+ 
++        self.check_win_lock_corner(pointer.current_location(), new_pos);
+         pointer.motion(
+             self,
+             under.surface.clone(),
+@@ -2684,6 +2706,7 @@
+ 
+         self.niri.pointer_contents.clone_from(&under);
+ 
++        self.check_win_lock_corner(pointer.current_location(), pos);
+         pointer.motion(
+             self,
+             under.surface,
+@@ -2751,6 +2774,36 @@
+             return;
+         }
+ 
++        // Defer bare side clicks until release, so scrolling never navigates the browser.
++        if matches!(button, Some(MouseButton::Forward | MouseButton::Back)) {
++            let dev = event.device().id();
++            if button_state == ButtonState::Released {
++                if self.niri.side_wheel.as_ref().is_some_and(|s| s.device == dev && s.code == button_code) {
++                    let held = self.niri.side_wheel.take().unwrap();
++                    if !self.niri.is_locked() && !pointer.is_grabbed() && held.click(pointer.current_focus()) {
++                        for state in [ButtonState::Pressed, ButtonState::Released] {
++                            pointer.button(self, &ButtonEvent {
++                                button: button_code, state, serial: SERIAL_COUNTER.next_serial(),
++                                time: event.time_msec(),
++                            });
++                            pointer.frame(self);
++                        }
++                    }
++                    return;
++                }
++            } else if self.niri.side_wheel.is_none()
++                && !self.niri.is_locked() && !pointer.is_grabbed()
++                && !self.niri.screenshot_ui.is_open() && !self.niri.window_mru_ui.is_open()
++                && !self.is_inhibiting_shortcuts()
++                && modifiers_from_state(self.niri.seat.get_keyboard().unwrap().modifier_state()).is_empty()
++            {
++                self.niri.side_wheel = Some(side_wheel::SideWheel::new(
++                    dev, button_code, pointer.current_focus(), button == Some(MouseButton::Forward),
++                ));
++                return;
++            }
++        }
++
+         if ButtonState::Pressed == button_state {
+             let mods = self.niri.seat.get_keyboard().unwrap().modifier_state();
+             let modifiers = modifiers_from_state(mods);
+@@ -3097,6 +3150,30 @@
+ 
+         let is_mru_open = self.niri.window_mru_ui.is_open();
+ 
++        if source == AxisSource::Wheel && self.niri.side_wheel.is_some() {
++            let amount = vertical_amount_v120.filter(|a| *a != 0.).unwrap_or_else(|| {
++                event.amount(Axis::Vertical).unwrap_or(0.) * 8.
++            });
++            if amount != 0. && self.niri.side_wheel.as_ref().unwrap().device == event.device().id() {
++                let (direction, count) = self.niri.side_wheel.as_mut().unwrap().scroll(amount);
++                if !self.niri.is_locked() && !is_mru_open && !self.niri.screenshot_ui.is_open()
++                    && !pointer.is_grabbed() && !self.is_inhibiting_shortcuts()
++                {
++                    use side_wheel::Direction;
++                    for _ in 0..count {
++                        let action = match direction {
++                            Direction::Left => Action::FocusColumnLeft,
++                            Direction::Right => Action::FocusColumnRight,
++                            Direction::Up => Action::FocusWorkspaceUp,
++                            Direction::Down => Action::FocusWorkspaceDown,
++                        };
++                        self.do_action(action, false);
++                    }
++                }
++                return;
++            }
++        }
++
+         // Handle wheel scroll bindings.
+         if source == AxisSource::Wheel {
+             // If we have a scroll bind with current modifiers, then accumulate and don't pass to
+--- niri-26.04/src/input/side_wheel.rs
++++ niri-26.04/src/input/side_wheel.rs
+@@ -0,0 +1,44 @@
++
++
++pub(crate) struct SideWheel<F> {
++    pub device: String,
++    pub code: u32,
++    focus: F,
++    forward: bool,
++    used: bool,
++    remaining: f64,
++    previous_up: bool,
++}
++
++#[derive(Debug, PartialEq, Clone, Copy)]
++pub(super) enum Direction { Left, Right, Up, Down }
++
++impl<F: PartialEq> SideWheel<F> {
++    pub(super) fn new(device: String, code: u32, focus: F, forward: bool) -> Self {
++        Self { device, code, focus, forward, used: false, remaining: 0., previous_up: false }
++    }
++    pub(super) fn click(&self, focus: F) -> bool {
++        !self.used && self.focus == focus
++    }
++    pub(super) fn scroll(&mut self, amount: f64) -> (Direction, u8) {
++        self.used = true;
++        // React to the first sub-step immediately. Consume the rest of that
++        // detent without firing a second time. Reversing starts a new detent.
++        let up = amount < 0.;
++        if up != self.previous_up {
++            self.remaining = 0.;
++        }
++        self.previous_up = up;
++        let delta = amount.abs() - self.remaining;
++        let steps = (delta / 120.).ceil().clamp(0., 127.) as u8;
++        self.remaining = (steps as f64 * 120. - delta).max(0.);
++        use Direction::*;
++        let direction = match (self.forward, up) {
++            (true, true) => Left,
++            (true, false) => Right,
++            (false, true) => Up,
++            (false, false) => Down,
++        };
++        (direction, steps)
++    }
++}
+--- niri-26.04/src/input/win_corner.rs
++++ niri-26.04/src/input/win_corner.rs
+@@ -0,0 +1,31 @@
++// Coordinates relative to the bottom-left corner in logical pixels.
++pub(super) fn enter(old: (f64, f64), new: (f64, f64), allowed: bool, fire: impl FnOnce()) {
++    let inside = |(x, y): (f64, f64)| (0.0..2.0).contains(&x) && (0.0..2.0).contains(&y);
++    if allowed && !inside(old) && inside(new) {
++        fire();
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::enter;
++    #[test]
++    fn enter_only_with_win() {
++        let mut count = 0;
++        for (old, new, win) in [
++            ((9.,9.), (0.,0.), false),
++            ((0.,0.), (0.,0.), true),
++            ((0.,0.), (0.,10.), true),
++            ((9.,9.), (0.,1439.), true),
++            ((9.,9.), (2559.,0.), true),
++            ((9.,9.), (2.,0.), true),
++            ((9.,9.), (0.,2.), true),
++        ] { enter(old,new,win,||count+=1); }
++        assert_eq!(count,0);
++        enter((2.,0.), (0.,0.), true, ||count+=1);
++        enter((0.,0.), (0.5,0.5), true, ||count+=1);
++        assert_eq!(count,1);
++        enter((8.,8.), (1.5,1.5), true, ||count+=1);
++        assert_eq!(count,2);
++    }
++}
+--- niri-26.04/src/niri.rs
++++ niri-26.04/src/niri.rs
+@@ -260,6 +260,9 @@
+     // When false, we're idling with monitors powered off.
+     pub monitors_active: bool,
+ 
++    // Whether to clean up the renderer cache at the end of this event loop iteration.
++    pub cleanup_renderer_cache: bool,
++
+     /// Whether the laptop lid is closed.
+     ///
+     /// Libinput guarantees that the lid switch starts in open state, and if it was closed during
+@@ -325,6 +328,7 @@
+     /// Scancodes of the keys to suppress.
+     pub suppressed_keys: HashSet<Keycode>,
+     /// Button codes of the mouse buttons to suppress.
++    pub(crate) side_wheel: Option<crate::input::side_wheel::SideWheel<Option<WlSurface>>>,
+     pub suppressed_buttons: HashSet<u32>,
+     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
+     pub bind_repeat_timer: Option<RegistrationToken>,
+@@ -772,6 +776,12 @@
+         #[cfg(feature = "dbus")]
+         self.niri.update_locked_hint();
+ 
++        // Clean up the renderer cache after everything else.
++        if self.niri.cleanup_renderer_cache {
++            self.niri.cleanup_renderer_cache = false;
++            self.backend.cleanup_texture_cache();
++        }
++
+         // Clear the time so it's fetched afresh next iteration.
+         self.niri.clock.clear();
+         self.niri.pointer_inactivity_timer_got_reset = false;
+@@ -2426,6 +2436,8 @@
+                 Timer::from_duration(Duration::from_secs(1)),
+                 |_, _, state| {
+                     state.niri.send_frame_callbacks_on_fallback_timer();
++                    // Backport of a5920c9 to the 26.04 one-second fallback timer.
++                    state.niri.cleanup_renderer_cache = true;
+                     TimeoutAction::ToDuration(Duration::from_secs(1))
+                 },
+             )
+@@ -2509,6 +2521,7 @@
+             blocker_cleared_tx,
+             blocker_cleared_rx,
+             monitors_active: true,
++            cleanup_renderer_cache: false,
+             is_lid_closed: false,
+ 
+             devices: HashSet::new(),
+@@ -2551,6 +2564,7 @@
+             popups: PopupManager::default(),
+             popup_grab: None,
+             suppressed_keys: HashSet::new(),
++            side_wheel: None,
+             suppressed_buttons: HashSet::new(),
+             bind_cooldown_timers: HashMap::new(),
+             bind_repeat_timer: Option::default(),
+@@ -5129,7 +5143,10 @@
+             );
+         });
+ 
+-        for (output, state) in self.output_state.iter() {
++        // Narrow 8cace1644 backport: don't wake layer or lock surfaces during
++        // DPMS off. Keep 26.04's regular window and cursor behaviour intact.
++        let visible_outputs = self.output_state.iter().filter(|_| self.monitors_active);
++        for (output, state) in visible_outputs {
+             for surface in layer_map_for_output(output).layers() {
+                 surface.send_frame(
+                     output,
+@@ -5828,6 +5845,7 @@
+     }
+ 
+     pub fn lock(&mut self, confirmation: SessionLocker) {
++        self.side_wheel = None;
+         // Check if another client is in the process of locking.
+         if matches!(
+             self.lock_state,

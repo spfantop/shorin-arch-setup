@@ -96,7 +96,9 @@ fi
 # STEP 3: Initialize Dotfiles & Environment
 # ==============================================================================
 log "Initializing User Dotfiles and Environment..."
-if ! exe as_user shorindms init; then
+profile="$HOME_DIR/.local/bin/shorindms"
+as_user install -Dm755 "$PARENT_DIR/resources/shorin-profile.py" "$profile" || exit 1
+if ! exe as_user "$profile" init; then
     critical_failure_handler "shorindms initialization failed. Aborting installer."
 fi
 
@@ -110,8 +112,7 @@ WALLPAPER_SOURCE_DIR="$PARENT_DIR/resources/Wallpapers"
 WALLPAPER_DIR="$HOME_DIR/Pictures/Wallpapers"
 if [ -d "$WALLPAPER_SOURCE_DIR" ]; then
     as_user mkdir -p "$WALLPAPER_DIR"
-    force_copy "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/"
-    chown -R "$TARGET_USER:" "$WALLPAPER_DIR"
+    as_user cp -r --update=none "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/" || exit 1
 fi
 
 # ==============================================================================

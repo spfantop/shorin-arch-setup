@@ -69,10 +69,12 @@ success "Audio setup complete."
 # 3. Input Method
 # ------------------------------------------------------------------------------
 section "Step 3/8" "Input Method (Fcitx5)"
-pacman -Rdd --noconfirm fcitx5 || true
-exe as_user yay -S --noconfirm --needed fcitx5-shorin-patched-git
-exe as_user yay -S --noconfirm --needed fcitx5-configtool fcitx5-gtk fcitx5-qt fcitx5-rime rime-ice-git
-
+ime=(fcitx5-configtool fcitx5-gtk fcitx5-qt fcitx5-rime rime-ice-git)
+if ! pacman -Q fcitx5 >/dev/null 2>&1; then
+    ime+=(fcitx5-shorin-patched-git)
+fi
+exe as_user yay -S --noconfirm --needed "${ime[@]}" || exit 1
+pacman -Q fcitx5-rime rime-ice-git >/dev/null && command -v fcitx5 >/dev/null || exit 1
 success "Fcitx5 installed."
 
 # ------------------------------------------------------------------------------

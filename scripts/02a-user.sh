@@ -18,10 +18,6 @@ check_root
 section "Phase 2A" "User Account Setup"
 
 
-# 清理缓存
-if [ -f "/tmp/shorin_install_user" ]; then
-    rm "/tmp/shorin_install_user"
-fi
 # 调用全局函数，确定目标用户
 detect_target_user
 
@@ -51,7 +47,7 @@ if [ "$SKIP_CREATION" = true ]; then
 else
     log "Creating new user '${TARGET_USER}'..."
     # 使用 -m 创建家目录，-g wheel 加入特权组
-    exe useradd -m -G wheel -s /bin/bash "$TARGET_USER"
+    exe useradd -m -G wheel -s /bin/bash "$TARGET_USER" || exit 1
     
     log "Setting password for ${TARGET_USER}..."
     echo -e "   ${H_GRAY}--------------------------------------------------${NC}"
@@ -83,27 +79,7 @@ else
     success "Sudo access configured."
 fi
 
-# B. 配置免密规则 (pacman, systemctl, sudoedit)
-SUDO_CONF_FILE="/etc/sudoers.d/10-shorin-nopasswd"
-log "Installing specialized NOPASSWD rules..."
-
-cat << EOF > "$SUDO_CONF_FILE"
-# Shorin Setup: Essential tools NOPASSWD for wheel group
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/bin/pacman, /usr/bin/systemctl, /usr/bin/sudoedit
-EOF
-
-exe chmod 440 "$SUDO_CONF_FILE"
-success "Rules installed to $SUDO_CONF_FILE"
-
-# 2. 配置 Faillock (防止输错密码锁定)
-log "Configuring password lockout policy (faillock)..."
-FAILLOCK_CONF="/etc/security/faillock.conf"
-if [ -f "$FAILLOCK_CONF" ]; then
-    exe sed -i 's/^#\?\s*deny\s*=.*/deny = 0/' "$FAILLOCK_CONF"
-    success "Account lockout disabled (deny=0)."
-fi
-
-# ==============================================================================
+# Keep existing password and account lockout policy.
 # Phase 3: 生成 XDG 用户目录
 # ==============================================================================
 section "Step 3/4" "User Directories"

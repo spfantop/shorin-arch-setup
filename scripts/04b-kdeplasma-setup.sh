@@ -42,7 +42,7 @@ check_dm_conflict
 section "Step 1/5" "Plasma Core"
 
 log "Installing KDE Plasma Meta & Apps..."
-KDE_PKGS="plasma-meta konsole dolphin kate firefox qt6-multimedia-ffmpeg pipewire-jack plasma-login-manager"
+KDE_PKGS="plasma-meta konsole dolphin kate chromium qt6-multimedia-ffmpeg pipewire-jack plasma-login-manager"
 
 # 注入 Verify 列表
 echo "$KDE_PKGS" >> "$VERIFY_LIST"
@@ -88,6 +88,8 @@ fi
 
 # NOPASSWD for yay
 SUDO_TEMP_FILE="/etc/sudoers.d/99_shorin_installer_temp"
+trap 'rm -f -- "$SUDO_TEMP_FILE"' EXIT
+trap 'exit 143' TERM HUP
 echo "$TARGET_USER ALL=(ALL) NOPASSWD: ALL" > "$SUDO_TEMP_FILE"
 chmod 440 "$SUDO_TEMP_FILE"
 
@@ -425,7 +427,6 @@ section "Config" "Hiding useless .desktop files"
 log "Hiding useless .desktop files"
 run_hide_desktop_file
 as_user shorin link
-as_user litemiyu shellhook install --shell fish --replace
 # ------------------------------------------------------------------------------
 # Cleanup
 # ------------------------------------------------------------------------------

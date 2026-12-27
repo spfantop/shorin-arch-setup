@@ -58,7 +58,7 @@ trap cleanup_sudo EXIT INT TERM
 section "Step 1" "Install base pkgs"
 log "Installing GNOME and base tools..."
 
-GNOME_BASE_PKGS="gnome-desktop gnome-backgrounds gnome-tweaks gdm ghostty celluloid loupe gnome-control-center bazaar flatpak file-roller nautilus-python qt5-wayland qt6-wayland firefox nm-connection-editor pacman-contrib dnsmasq ttf-googlesanscode-nerd litemiyu-bin"
+GNOME_BASE_PKGS="gnome-desktop gnome-backgrounds gnome-tweaks gdm ghostty celluloid loupe gnome-control-center bazaar flatpak file-roller nautilus-python qt5-wayland qt6-wayland chromium nm-connection-editor pacman-contrib dnsmasq ttf-googlesanscode-nerd"
 echo "$GNOME_BASE_PKGS" >> "$VERIFY_LIST"
 
 if exe as_user yay -S --noconfirm --needed --answerdiff=None --answerclean=None $GNOME_BASE_PKGS; then
@@ -194,7 +194,7 @@ sudo -u "$TARGET_USER" bash <<EOF
     # 重置列表以避免冲突
     gsettings set \$SCHEMA custom-keybindings "[]"
 
-    P0=\$(add_custom 0 "openbrowser" "firefox" "<Super>b")
+    P0=\$(add_custom 0 "openbrowser" "chromium" "<Super>b")
     P1=\$(add_custom 1 "openterminal" "ghostty" "<Super>t")
     P2=\$(add_custom 2 "missioncenter" "missioncenter" "<Super>grave")
     P3=\$(add_custom 3 "opennautilus" "nautilus" "<Super>e")
@@ -308,27 +308,14 @@ sudo -u "$TARGET_USER" bash <<EOF
 EOF
 
 #=================================================
-# Firefox Policies
+# Browser connector
 #=================================================
-section "Firefox" "Configuring Firefox GNOME Integration"
+section "Chromium" "Configuring Chromium GNOME Integration"
 
-FF_GNOME_PKGS="gnome-browser-connector"
-echo "$FF_GNOME_PKGS" >> "$VERIFY_LIST"
-exe sudo -u $TARGET_USER yay -S --noconfirm --needed --answerdiff=None --answerclean=None $FF_GNOME_PKGS
+BROWSER_GNOME_PKGS="gnome-browser-connector"
+echo "$BROWSER_GNOME_PKGS" >> "$VERIFY_LIST"
+exe sudo -u $TARGET_USER yay -S --noconfirm --needed --answerdiff=None --answerclean=None $BROWSER_GNOME_PKGS
 
-POL_DIR="/etc/firefox/policies"
-exe mkdir -p "$POL_DIR"
-echo '{
-  "policies": {
-    "Extensions": {
-      "Install": [
-        "https://addons.mozilla.org/firefox/downloads/latest/gnome-shell-integration/latest.xpi"
-      ]
-    }
-  }
-}' > "$POL_DIR/policies.json"
-exe chmod 755 "$POL_DIR" && exe chmod 644 "$POL_DIR/policies.json"
-log "Firefox policies updated."
 
 #=================================================
 # Nautilus Fix
@@ -372,7 +359,6 @@ echo "$SHELL_TOOLS_PKGS" >> "$VERIFY_LIST"
 exe as_user paru -S --noconfirm --needed $SHELL_TOOLS_PKGS
 
 as_user shorin link
-as_user litemiyu shellhook install --shell fish --replace
 
 
 

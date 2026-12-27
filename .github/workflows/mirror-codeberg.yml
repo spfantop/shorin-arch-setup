@@ -11,6 +11,7 @@ on:
 
 jobs:
   mirror:
+    if: github.repository == 'SHORiN-KiWATA/shorin-arch-setup'
     runs-on: ubuntu-latest
 
     steps:

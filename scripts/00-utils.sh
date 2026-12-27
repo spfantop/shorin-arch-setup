@@ -47,8 +47,9 @@ check_root
 # ==============================================================================
 detect_target_user() {
     # 1. 缓存检查
-    if [[ -f "/tmp/shorin_install_user" ]]; then
-        TARGET_USER=$(cat "/tmp/shorin_install_user")
+    if [[ -n ${SHORIN_USER_FILE:-} && -s "$SHORIN_USER_FILE" ]]; then
+        read -r TARGET_USER < "$SHORIN_USER_FILE" || exit 1
+        id "$TARGET_USER" >/dev/null 2>&1 || exit 1
         HOME_DIR="/home/$TARGET_USER"
         export TARGET_USER HOME_DIR
         return 0
@@ -155,7 +156,9 @@ detect_target_user() {
     fi
     
     # 4. 最终验证与持久化
-    echo "$TARGET_USER" > "/tmp/shorin_install_user"
+    if [[ -n ${SHORIN_USER_FILE:-} ]]; then
+        echo "$TARGET_USER" > "$SHORIN_USER_FILE" || exit 1
+    fi
     HOME_DIR="/home/$TARGET_USER"
     export TARGET_USER HOME_DIR
 }
@@ -530,7 +533,9 @@ force_copy() {
     
     if [[ -d "${src%/}" ]]; then
         (cd "$src" && find . -type d) | while read -r d; do
-            as_user rm -f "$target_dir/$d" 2>/dev/null
+            if [[ -f "$target_dir/$d" || -L "$target_dir/$d" ]]; then
+                as_user rm -f -- "$target_dir/$d" || exit 1
+            fi
         done
     fi
     

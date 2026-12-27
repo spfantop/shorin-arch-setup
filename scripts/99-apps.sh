@@ -168,6 +168,8 @@ info_kv "Scheduled" "Repo: ${#REPO_APPS[@]}" "AUR: ${#AUR_APPS[@]}" "Flatpak: ${
 if [ ${#REPO_APPS[@]} -gt 0 ] || [ ${#AUR_APPS[@]} -gt 0 ]; then
     log "Configuring temporary NOPASSWD for installation..."
     SUDO_TEMP_FILE="/etc/sudoers.d/99_shorin_installer_apps"
+    trap 'rm -f -- "$SUDO_TEMP_FILE"' EXIT
+    trap 'exit 143' TERM HUP
     echo "$TARGET_USER ALL=(ALL) NOPASSWD: ALL" > "$SUDO_TEMP_FILE"
     chmod 440 "$SUDO_TEMP_FILE"
 fi
@@ -409,22 +411,6 @@ section "Config" "Hiding useless .desktop files"
 log "Hiding useless .desktop files"
 run_hide_desktop_file
 
-# --- Post-Dotfiles Configuration: Firefox ---
-section "Config" "Firefox UI Customization"
-MOZILLA_DIR="$HOME_DIR/.config/mozilla"
-
-if [ -d "$MOZILLA_DIR" ]; then 
-    log "Backing up existing mozilla directory..."
-    mv "$MOZILLA_DIR" "$MOZILLA_DIR.bak.$(date +%s)"
-fi
-    
-if mkdir -p "$MOZILLA_DIR"; then 
-    log "directory created."
-fi
-if cp -rf "$PARENT_DIR/resources/firefox" "$MOZILLA_DIR/"; then
-    chown -R "$TARGET_USER" "$MOZILLA_DIR"
-    log "firefox dotfiles doployed."
-fi
 section "Config" "clash tun"
 
 # --- mangohud --- 

@@ -64,7 +64,7 @@ WALLPAPER_SOURCE_DIR="$PARENT_DIR/resources/Wallpapers"
 WALLPAPER_DIR="$HOME_DIR/Pictures/Wallpapers"
 chown -R "$TARGET_USER:" "$WALLPAPER_SOURCE_DIR"
 as_user mkdir -p "$WALLPAPER_DIR"
-force_copy "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/"
+as_user cp -r --update=none "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/" || exit 1
 
 
 # --- File Manager & Terminal Setup ---
@@ -93,14 +93,13 @@ as_user sed -i "s/shorin/$TARGET_USER/g" "$HOME_DIR/.config/gtk-3.0/bookmarks"
 # --- Terminal Utilities ---
 section "Shorin Noctalia" "Terminal Utilities"
 log "Installing terminal utilities..."
-TERM_PKGS="linuxqq-wayland-fix-git xdg-terminal-exec bat fuzzel gpu-screen-recorder wf-recorder wl-screenrec-git ttf-googlesanscode-nerd ttf-maplemono-nf-cn eza zoxide starship jq fish libnotify timg imv cava litemiyu-bin imagemagick wl-clipboard cliphist shorin-contrib-git shorin-proton-wrapper-git slurp opencode rime-wanxiang-gram-zh-hans"
+TERM_PKGS="linuxqq-wayland-fix-git xdg-terminal-exec bat fuzzel gpu-screen-recorder wf-recorder wl-screenrec-git ttf-googlesanscode-nerd ttf-maplemono-nf-cn eza zoxide starship jq fish libnotify timg imv cava imagemagick wl-clipboard cliphist shorin-contrib-git shorin-proton-wrapper-git slurp rime-wanxiang-gram-zh-hans"
 
 echo "$TERM_PKGS" >> "$VERIFY_LIST"
 exe as_user "$AUR_HELPER" -S --noconfirm --needed $TERM_PKGS
 # shorin-contrib
 log "Linking shorin-contrib..."
 as_user shorin link
-as_user litemiyu shellhook install --shell fish --replace
 # 默认终端处理
 log "Configuring default terminal and templates..."
 if ! grep -q "kitty" "$HOME_DIR/.config/xdg-terminals.list"; then
@@ -130,28 +129,10 @@ fi
 
 # === Theme Components & Browser ===
 log "Installing theme components and browser..."
-THEME_PKGS="matugen adw-gtk-theme python-pywalfox firefox nwg-look breeze-cursors"
+THEME_PKGS="matugen adw-gtk-theme chromium nwg-look breeze-cursors"
 echo "$THEME_PKGS" >> "$VERIFY_LIST"
 exe as_user "$AUR_HELPER" -S --noconfirm --needed $THEME_PKGS
 
-# 配置 Firefox Pywalfox 与 uBlock Origin 插件安装政策
-log "Configuring Firefox extensions policy..."
-POL_DIR="/etc/firefox/policies"
-exe mkdir -p "$POL_DIR"
-cat << 'EOF' > "$POL_DIR/policies.json"
-{
-  "policies": {
-    "Extensions": {
-      "Install": [
-        "https://addons.mozilla.org/firefox/downloads/latest/pywalfox/latest.xpi",
-        "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
-      ]
-    }
-  }
-}
-EOF
-exe chmod 755 "$POL_DIR"
-exe chmod 644 "$POL_DIR/policies.json"
 
 
 # --- Desktop Cleanup & Tutorials ---

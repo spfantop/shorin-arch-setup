@@ -22,4 +22,3 @@ shorin-contrib-git                        # shorin utils
 rime-wanxiang-gram-zh-hans                # ime model
 shorin-proton-wrapper-git                 # shorin's proton wrapper 
 ttf-maplemono-nf-cn                       # Maple Mono NF CN font (中文等宽)
-litemiyu-bin				  # Ai agent

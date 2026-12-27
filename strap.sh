@@ -66,7 +66,7 @@ run_as_root() {
 
 # --- [配置区域] ---
 TARGET_BRANCH="${BRANCH:-main}"
-TARGET_DIR="/tmp/shorin-arch-setup"
+TARGET_DIR=$(mktemp -d /tmp/shorin-arch-setup.XXXXXXXX)
 
 # 预估源码压缩包体积，用于 pv 显示下载进度。
 EXPECTED_SIZE="80M"
@@ -90,91 +90,11 @@ if [ ${#MISSING_PKGS[@]} -gt 0 ]; then
     run_as_root pacman -S --noconfirm --needed "${MISSING_PKGS[@]}" >/dev/null 2>&1
 fi
 
-is_china_environment() {
-    local current_tz=""
-
-    if [ -L /etc/localtime ]; then
-        current_tz=$(readlink -f /etc/localtime || true)
-    fi
-
-    if [[ "$current_tz" == *"Asia/Shanghai"* ]]; then
-        return 0
-    fi
-
-    local country_code=""
-    country_code=$(curl -fsS --max-time 2 https://ipinfo.io/country 2>/dev/null || true)
-    country_code=${country_code//$'\r'/}
-    country_code=${country_code//$'\n'/}
-
-    [ "$country_code" = "CN" ]
-}
-
-select_mirror() {
-    local default_choice="1"
-    local default_name="GitHub"
-
-    if is_china_environment; then
-        default_choice="2"
-        default_name="Gitee"
-    fi
-
-    if [ -n "${MIRROR:-}" ]; then
-        case "${MIRROR,,}" in
-            github) SELECTED_MIRROR="GitHub" ;;
-            gitee) SELECTED_MIRROR="Gitee" ;;
-            codeberg) SELECTED_MIRROR="Codeberg" ;;
-            *)
-                printf "%bError: Unknown MIRROR '%s'. Use github, gitee, or codeberg.%b\n" "$RED" "$MIRROR" "$NC"
-                exit 1
-                ;;
-        esac
-        return 0
-    fi
-
-    printf "%b>>> Select download mirror for Shorin Arch Setup%b\n" "$BLUE" "$NC"
-    printf "  [1] GitHub   https://github.com/SHORiN-KiWATA/shorin-arch-setup\n"
-    printf "  [2] Gitee    https://gitee.com/shorinkiwata/shorin-arch-setup\n"
-    printf "  [3] Codeberg https://codeberg.org/shorinkiwata/shorin-arch-setup\n"
-    printf "\n"
-    printf "Default: %s. Press Enter to use default.\n" "$default_name"
-    printf "Choice [1-3]: "
-
-    local choice=""
-    read -r choice < /dev/tty || true
-    choice=${choice:-$default_choice}
-
-    case "$choice" in
-        1) SELECTED_MIRROR="GitHub" ;;
-        2) SELECTED_MIRROR="Gitee" ;;
-        3) SELECTED_MIRROR="Codeberg" ;;
-        *)
-            printf "%bError: Invalid mirror choice '%s'.%b\n" "$RED" "$choice" "$NC"
-            exit 1
-            ;;
-    esac
-}
-
-select_mirror
-
-case "$SELECTED_MIRROR" in
-    GitHub)
-        TARBALL_URL="https://github.com/SHORiN-KiWATA/shorin-arch-setup/archive/refs/heads/${TARGET_BRANCH}.tar.gz"
-        ;;
-    Gitee)
-        TARBALL_URL="https://gitee.com/shorinkiwata/shorin-arch-setup/repository/archive/${TARGET_BRANCH}.tar.gz"
-        ;;
-    Codeberg)
-        TARBALL_URL="https://codeberg.org/shorinkiwata/shorin-arch-setup/archive/${TARGET_BRANCH}.tar.gz"
-        ;;
-esac
+# This fork's tuning module is absent from the upstream mirrors.
+SELECTED_MIRROR="GitHub (spfantop)"
+TARBALL_URL="https://github.com/spfantop/shorin-arch-setup/archive/refs/heads/${TARGET_BRANCH}.tar.gz"
 
 printf "%b>>> Preparing to install from %s branch: %s on %s%b\n" "$BLUE" "$SELECTED_MIRROR" "$TARGET_BRANCH" "$ARCH_NAME" "$NC"
-
-# 2. 清理旧目录并重新创建
-if [ -d "$TARGET_DIR" ]; then
-    run_as_root rm -rf "$TARGET_DIR"
-fi
-mkdir -p "$TARGET_DIR"
 
 # 3. 流式下载与解压 (引入基于预估体积的真实进度条)
 printf "Downloading and extracting repository from %s to %s...\n" "$SELECTED_MIRROR" "$TARGET_DIR"
@@ -194,8 +114,8 @@ for attempt in 1 2 3; do
     
     printf "%bWarning: Download failed (attempt %d/3). Retrying in 3 seconds...%b\n" "$RED" "$attempt" "$NC"
     sleep 3
-    run_as_root rm -rf "$TARGET_DIR"
-    mkdir -p "$TARGET_DIR"
+    rm -rf -- "$TARGET_DIR"
+    TARGET_DIR=$(mktemp -d /tmp/shorin-arch-setup.XXXXXXXX)
 done
 
 # 4. 如果 pv 是本脚本安装的，则在使用后卸载

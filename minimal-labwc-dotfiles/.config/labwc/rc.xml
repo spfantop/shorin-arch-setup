@@ -220,7 +220,7 @@
       <action name="Execute" command="fuzzel" />
     </keybind>
     <keybind key="W-b">
-      <action name="Execute" command="firefox" />
+      <action name="Execute" command="chromium" />
     </keybind>
     <keybind key="W-e">
       <action name="Execute" command="Thunar" />
@@ -242,9 +242,6 @@
     </keybind>
     <keybind key="W-A-p">
       <action name="Execute" command="systemctl suspend" />
-    </keybind>
-    <keybind key="W-A-0">
-      <action name="Execute" command="foot opencode" />
     </keybind>
 
     

@@ -91,7 +91,7 @@ echo "$CORE_PKGS" >> "$VERIFY_LIST"
 exe as_user "$AUR_HELPER" -S --noconfirm --needed $CORE_PKGS
 
 log "Installing terminal utilities..."
-TERM_PKGS="fish jq zoxide socat imagemagick imv starship eza ttf-googlesanscode-nerd ttf-maplemono-nf-cn fuzzel shorin-contrib-git timg gpu-screen-recorder wl-screenrec-git wf-recorder opencode shorin-proton-wrapper-git"
+TERM_PKGS="fish jq zoxide socat imagemagick imv starship eza ttf-googlesanscode-nerd ttf-maplemono-nf-cn fuzzel shorin-contrib-git timg gpu-screen-recorder wl-screenrec-git wf-recorder shorin-proton-wrapper-git"
 echo "$TERM_PKGS" >> "$VERIFY_LIST"
 exe as_user "$AUR_HELPER" -S --noconfirm --needed $TERM_PKGS
 
@@ -140,33 +140,16 @@ WALLPAPER_SOURCE_DIR="$PARENT_DIR/resources/Wallpapers"
 WALLPAPER_DIR="$HOME_DIR/Pictures/Wallpapers"
 chown -R "$TARGET_USER:" "$WALLPAPER_SOURCE_DIR"
 as_user mkdir -p "$WALLPAPER_DIR"
-force_copy "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/"
+as_user cp -r --update=none "$WALLPAPER_SOURCE_DIR/." "$WALLPAPER_DIR/" || exit 1
 
 # --- Browser Setup ---
 section "Shorin Hyprniri" "Browser Setup"
 
-log "Installing Firefox and Pywalfox..."
-BROWSER_PKGS="firefox python-pywalfox"
+log "Installing Chromium..."
+BROWSER_PKGS="chromium"
 echo "$BROWSER_PKGS" >> "$VERIFY_LIST"
 exe as_user "$AUR_HELPER" -S --noconfirm --needed $BROWSER_PKGS
 
-log "Configuring Firefox Pywalfox extension policy..."
-POL_DIR="/etc/firefox/policies"
-exe mkdir -p "$POL_DIR"
-cat << 'EOF' > "$POL_DIR/policies.json"
-{
-  "policies": {
-    "Extensions": {
-      "Install": [
-        "https://addons.mozilla.org/firefox/downloads/latest/pywalfox/latest.xpi",
-        "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
-      ]
-    }
-  }
-}
-EOF
-exe chmod 755 "$POL_DIR"
-exe chmod 644 "$POL_DIR/policies.json"
 
 # --- Flatpak & Theme Integration ---
 section "Shorin Hyprniri" "Flatpak & Theme Integration"

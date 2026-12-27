@@ -18,24 +18,20 @@ else
     exit 1
 fi
 
-# --- Global Cleanup on Exit ---
+# Restore the terminal and remove only this run’s user selection.
 cleanup() {
-    rm -f "/tmp/shorin_install_user"
+    rm -f -- "$SHORIN_USER_FILE"
+    tput cnorm 2>/dev/null || true
 }
 trap cleanup EXIT
-
-# --- Global Trap (Restore Cursor on Exit) ---
-cleanup_on_exit() {
-    tput cnorm
-}
-trap cleanup_on_exit EXIT
 
 # --- Environment ---
 export DEBUG=${DEBUG:-0}
 export CN_MIRROR=${CN_MIRROR:-0}
 
 check_root
-chmod +x "$SCRIPTS_DIR"/*.sh
+SHORIN_USER_FILE=$(mktemp /run/shorin-user.XXXXXXXX) || exit 1
+export SHORIN_USER_FILE
 
 # --- ASCII Banners ---
 banner1() {
@@ -274,6 +270,13 @@ sleep 0.5
 
 select_desktop
 select_optional_modules
+if [[ "$DESKTOP_ENV" == shorindmsgit ]]; then
+    echo "整套优化会编译补丁版 Niri（保留原版），启用侧键滚轮、Win 左下角锁屏、自动熄屏和小米 4K 160Hz 适配。"
+    echo "为默认安装的 Remmina 和 OpenSnitch 配置自启动，开启防火墙服务，询问超时 30 秒放行一次。"
+    if read -r -p "启用整套优化？[y/N] " tuning && [[ ${tuning,,} =~ ^(y|yes)$ ]]; then
+        OPTIONAL_MODULES+=("04z-niri-tuning.sh")
+    fi
+fi
 clear
 show_banner
 sys_dashboard
@@ -288,6 +291,10 @@ MANDATORY_MODULES=(
 )
 
 ALL_MODULES=("${MANDATORY_MODULES[@]}" "${OPTIONAL_MODULES[@]}")
+
+if [[ "$DESKTOP_ENV" != none ]]; then
+    ALL_MODULES+=("04x-default-apps.sh")
+fi
 
 case "$DESKTOP_ENV" in
     shorinniri)    ALL_MODULES+=("04-niri-setup.sh") ;;
@@ -306,8 +313,11 @@ case "$DESKTOP_ENV" in
     *)             warn "Unknown selection, skipping desktop setup." ;;
 esac
 
-mapfile -t MODULES < <(printf "%s\n" "${ALL_MODULES[@]}" | sort -u)
+mapfile -t MODULES < <(printf "%s\n" "${ALL_MODULES[@]}" | LC_ALL=C sort -u)
 
+for module in "${MODULES[@]}"; do
+    [[ -r "$SCRIPTS_DIR/$module" ]] && bash -n "$SCRIPTS_DIR/$module" || { error "Missing or invalid module: $module"; exit 1; }
+done
 TOTAL_STEPS=${#MODULES[@]}
 CURRENT_STEP=0
 
@@ -415,10 +425,11 @@ for module in "${MODULES[@]}"; do
     
     if [ ! -f "$script_path" ]; then
         error "Module not found: $module"
-        continue
+        exit 1
     fi
     
-    if grep -q "^${module}$" "$STATE_FILE"; then
+    if grep -Fxq "$module" "$STATE_FILE"; then
+        if [[ "$module" == 02a-user.sh ]]; then detect_target_user || exit 1; fi
         echo -e "   ${H_GREEN}✔${NC} Module ${BOLD}${module}${NC} already completed."
         echo -e "   ${DIM}   Skipping... (Delete .install_progress to force run)${NC}"
         continue
@@ -543,7 +554,9 @@ VERIFY_LIST="/tmp/shorin_install_verify.list"
 rm -f "$VERIFY_LIST"
 
 log "Regenerating final GRUB configuration..."
-exe env LANG=en_US.UTF-8 grub-mkconfig -o /boot/grub/grub.cfg
+if command -v grub-mkconfig >/dev/null && [[ -d /boot/grub && -f /etc/default/grub ]]; then
+    exe env LANG=en_US.UTF-8 grub-mkconfig -o /boot/grub/grub.cfg || exit 1
+fi
 
 # --- Completion ---
 clear
@@ -556,26 +569,19 @@ echo ""
 if [ -f "$STATE_FILE" ]; then rm "$STATE_FILE"; fi
 
 log "Archiving log..."
-if [ -f "/tmp/shorin_install_user" ]; then
-    FINAL_USER=$(cat /tmp/shorin_install_user)
-else
-    FINAL_USER=$(awk -F: '$3 == 1000 {print $1}' /etc/passwd)
-fi
-
+FINAL_USER="$TARGET_USER"
 if [ -n "$FINAL_USER" ]; then
-    FINAL_DOCS="/home/$FINAL_USER/Documents"
-    mkdir -p "$FINAL_DOCS"
+    FINAL_DOCS="$HOME_DIR/Documents"
+    as_user mkdir -p "$FINAL_DOCS"
     if [ -f "${TEMP_LOG_FILE:-/tmp/shorin.log}" ]; then
-        cp "${TEMP_LOG_FILE:-/tmp/shorin.log}" "$FINAL_DOCS/log-shorin-arch-setup.txt"
-        chown -R "$FINAL_USER:$FINAL_USER" "$FINAL_DOCS"
-        echo -e "   ${H_BLUE}●${NC} Log Saved     : ${BOLD}$FINAL_DOCS/log-shorin-arch-setup.txt${NC}"
+        as_user tee "$FINAL_DOCS/log-shorin-arch-setup.txt" < "$TEMP_LOG_FILE" >/dev/null || warn "Failed to archive log"
     fi
 fi
 
 echo ""
 echo -e "${H_YELLOW}>>> System requires a REBOOT.${NC}"
 
-while read -r -t 0; do read -r; done
+while read -r -t 0; do read -r || break; done
 
 for i in {10..1}; do
     echo -ne "\r   ${DIM}Auto-rebooting in ${i}s... (Press 'n' to cancel)${NC}"

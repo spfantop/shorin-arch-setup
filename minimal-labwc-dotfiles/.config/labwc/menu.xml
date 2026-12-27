@@ -46,7 +46,7 @@
     <!-- 常用应用区 -->
     <separator label="常用应用" />
     <item label="终端 (Terminal)"><action name="Execute" command="lab-sensible-terminal"/></item>
-    <item label="浏览器 (Firefox)"><action name="Execute" command="firefox"/></item>
+    <item label="浏览器 (Chromium)"><action name="Execute" command="chromium"/></item>
     <item label="文件管理 (Thunar)"><action name="Execute" command="Thunar"/></item>
     <item label="壁纸设置 (Waypaper)"><action name="Execute" command="waypaper"/></item>
     
