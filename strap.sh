@@ -65,7 +65,7 @@ run_as_root() {
 }
 
 # --- [配置区域] ---
-TARGET_BRANCH="${BRANCH:-main}"
+TARGET_BRANCH="${BRANCH:-cp1}"
 TARGET_DIR=$(mktemp -d /tmp/shorin-arch-setup.XXXXXXXX)
 
 # 预估源码压缩包体积，用于 pv 显示下载进度。

@@ -3,10 +3,10 @@
 ## 使用方法
 
 ```
-curl -fsSL https://raw.githubusercontent.com/spfantop/shorin-arch-setup/main/strap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/spfantop/shorin-arch-setup/cp1/strap.sh | bash
 ```
 
-以上入口从 spfantop 的 GitHub 仓库下载 main 分支。也可以先检查本地源码，再在仓库根目录执行 `sudo bash install.sh`。
+以上入口从 spfantop 的 GitHub 仓库下载 cp1 分支。也可以先检查本地源码，再在仓库根目录执行 `sudo bash install.sh`。
 
 ## 默认桌面应用和壁纸
 
